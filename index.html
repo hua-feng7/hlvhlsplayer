@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <title>Live</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background:
+        linear-gradient(rgba(18,18,18,0.6), rgba(18,18,18,0.6)),
+        url('bj.jpg') no-repeat center/cover;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      color: white;
+      font-family: sans-serif;
+    }
+    #video-container {
+      position: relative;
+      background: rgba(30,30,30,0.85);
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+      max-width: 95vw;
+      width: 100%;
+    }
+    #title {
+      color: white;
+      text-align: center;
+      font-size: 28px;
+      margin: 0 0 12px 0;
+      line-height: 1.1;
+    }
+    .video-wrapper {
+      position: relative;
+      display: inline-block;
+      width: 100%;
+      cursor: pointer;
+    }
+    video {
+      width: 1440px;
+      max-width: 100%;
+      height: auto;
+      border-radius: 8px;
+      display: block;
+      margin: 0 auto;
+      background: black;
+    }
+    video:focus { outline: none; }
+  </style>
+</head>
+<body>
+
+  <div id="video-container">
+    <p id="title">请点击视频任意位置进入全屏并播放</p>
+    <div class="video-wrapper" id="video-wrapper">
+      <video id="video" controls playsinline webkit-playsinline></video>
+    </div>
+  </div>
+
+  <script src="flv.min.js"></script>
+  <script src="hls.min.js"></script>
+
+  <script>
+    const videoElement = document.getElementById('video');
+    const wrapper = document.getElementById('video-wrapper');
+
+    const flvUrl = '填写flv地址';
+    const hlsUrl = '填写hls地址';
+
+    let flvPlayer = null;
+    let hlsPlayer = null;
+
+    function initFLV() {
+      if (window.flvjs && flvjs.isSupported()) {
+        flvPlayer = flvjs.createPlayer({
+          type: 'flv',
+          url: flvUrl,
+          isLive: true,
+        });
+        flvPlayer.attachMediaElement(videoElement);
+        flvPlayer.load();
+        console.log('使用 FLV 播放器');
+      } else {
+        console.warn('FLV 不支持，尝试 HLS');
+        initHLS();
+      }
+    }
+
+    function initHLS() {
+      // Safari 原生 HLS 检测
+      if (videoElement.canPlayType('application/vnd.apple.mpegurl')) {
+        videoElement.src = hlsUrl;
+        console.log('使用 Safari 原生 HLS');
+      }
+      // 其他浏览器用 Hls.js
+      else if (window.Hls && Hls.isSupported()) {
+        hlsPlayer = new Hls();
+        hlsPlayer.loadSource(hlsUrl);
+        hlsPlayer.attachMedia(videoElement);
+        console.log('使用 HLS.js 播放器');
+      }
+      else {
+        alert('你的浏览器不支持 FLV 或 HLS 播放');
+      }
+    }
+
+    // 优先 FLV
+    initFLV();
+
+    // FLV 播放失败回退到 HLS
+    videoElement.addEventListener('error', () => {
+      console.warn('视频元素错误，回退到 HLS');
+      if (flvPlayer) {
+        try {
+          flvPlayer.unload();
+          flvPlayer.detachMediaElement();
+          flvPlayer.destroy();
+        } catch (e) {}
+        flvPlayer = null;
+      }
+      initHLS();
+    });
+
+    let hasActivated = false;
+
+    async function enterFullscreenAndPlay() {
+      try {
+        // iOS Safari 专用全屏
+        if (videoElement.webkitEnterFullscreen) {
+          videoElement.webkitEnterFullscreen();
+        }
+        // 标准 HTML5 全屏
+        else if (videoElement.requestFullscreen) {
+          await videoElement.requestFullscreen();
+        } else if (wrapper.requestFullscreen) {
+          await wrapper.requestFullscreen();
+        }
+
+        // 尝试播放
+        await videoElement.play().catch(e => {
+          console.warn('播放失败：', e);
+        });
+      } catch (e) {
+        console.warn('全屏或播放出错：', e);
+        videoElement.play().catch(()=>{});
+      }
+    }
+
+    function userGestureHandler() {
+      if (hasActivated) return;
+      hasActivated = true;
+      enterFullscreenAndPlay();
+    }
+
+    videoElement.addEventListener('pointerup', userGestureHandler);
+    videoElement.addEventListener('touchend', userGestureHandler);
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key.toLowerCase() === 'f') {
+        enterFullscreenAndPlay();
+      }
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+      if (document.fullscreenElement !== videoElement &&
+          document.fullscreenElement !== wrapper) {
+        hasActivated = false;
+      }
+    });
+  </script>
+
+</body>
+</html>
